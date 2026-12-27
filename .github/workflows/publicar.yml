@@ -1,0 +1,30 @@
+name: Publicar
+on:
+  push:
+    branches: [main]
+    paths: [BlackieApp.ipa]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Crear la versión
+        run: |
+          version=$(python3 -c "
+          import plistlib, zipfile
+          info = zipfile.ZipFile('BlackieApp.ipa').read('Payload/BlackieApp.app/Info.plist')
+          print(plistlib.loads(info)['CFBundleShortVersionString'])")
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "La versión $version ya está publicada"
+            exit 0
+          fi
+          {
+            cat novedades.md
+            printf '\n**SHA-256:** `%s`\n' "$(sha256sum BlackieApp.ipa | cut -d' ' -f1)"
+          } > notas.md
+          gh release create "v$version" BlackieApp.ipa --target "$GITHUB_SHA" --title "BlackieApp $version" --notes-file notas.md
